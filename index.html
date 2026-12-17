@@ -48,6 +48,30 @@ body.sealed main{opacity:0;pointer-events:none;transform:scale(.98)}
 @keyframes burst{0%{transform:translate(-50%,-50%) scale(.1);opacity:1}100%{transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) rotate(var(--r)) scale(var(--s));opacity:0}}
 @media(max-width:600px){.sticker-halo{width:min(310px,78vw,43vh)}#ask{margin:5px 0 23px}.choices{gap:9px}.choices button{min-width:132px}}
 @media(prefers-reduced-motion:reduce){.sticker,.floating-heart{animation:none!important}.burst-heart{display:none}#invitation,main{transition:none}}
+
+/* Final reveal: a quiet, interactive love letter and optional original music. */
+[hidden]{display:none!important}
+.controls{min-height:44px;gap:8px}
+.controls .quiet{color:#f4c8da;border:1px solid #d997bc65;background:#ffffff09;box-shadow:none;font-weight:500}
+.controls .quiet:hover{background:#ffffff16}
+.controls button{min-height:44px;font-size:13px;padding:11px 16px}
+#letter-open{animation:arrive .8s ease both}
+@keyframes arrive{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+#reset-view{position:absolute;z-index:1;top:12px;right:4px;border:1px solid #e1a8cb60;background:#261428cf;color:#ffdfec;min-width:44px;min-height:44px;padding:0 14px;box-shadow:none;font-size:13px}
+#ask.answered{animation:arrive .6s ease both}
+body.opened h1{animation:arrive .8s ease both}
+#letter{padding:0;border:1px solid #e8b2bb90;border-radius:22px;width:min(88vw,470px);max-height:90svh;overflow:auto;color:#532a3e;background:linear-gradient(140deg,#fff6ef,#ffe2e4);box-shadow:0 24px 110px #08040cac,0 0 55px #dc5e9940;text-align:center}
+#letter::backdrop{background:#0b0615bd;backdrop-filter:blur(10px)}
+#letter[open]{animation:envelope .45s cubic-bezier(.2,.8,.3,1) both}
+@keyframes envelope{from{opacity:0;transform:translateY(24px) rotate(-3deg) scale(.92)}to{opacity:1;transform:translateY(0) rotate(0) scale(1)}}
+.letter-paper{position:relative;padding:42px clamp(22px,5vw,42px) 28px}
+.letter-paper::before{content:"♡";display:grid;place-items:center;width:50px;height:50px;border-radius:50%;margin:0 auto 17px;background:linear-gradient(145deg,#d75280,#a8355a);color:#ffe0e6;box-shadow:inset 0 1px 0 #ffffff80,0 3px 12px #8f275c45;font:36px/1 Georgia,serif}
+#letter-title{font-weight:400;font-size:clamp(29px,7vw,38px);line-height:1.15;margin:0 0 20px;color:#772f50}
+.letter-paper p{font-size:clamp(17px,4.2vw,20px);line-height:1.7;margin:0 0 14px}
+.letter-paper .signature{font-style:italic;color:#a44767;font-size:24px;margin:19px 0 24px}
+.letter-paper button{background:#8c3f60;color:#fff4fa;box-shadow:none;min-height:44px}
+@media(max-width:600px){main{padding:24px 10px 18px}.stage{height:clamp(305px,62svh,590px)}h1{font-size:clamp(36px,8.8vw,48px);letter-spacing:-.055em}.controls{gap:7px}.controls button{padding:10px 13px}.readout{bottom:2px}}
+@media(prefers-reduced-motion:reduce){#letter-open,#letter[open],#ask.answered,body.opened h1{animation:none}}
 </style>
 </head>
 <body class="sealed">
@@ -61,10 +85,20 @@ body.sealed main{opacity:0;pointer-events:none;transform:scale(.98)}
 </section>
 <main inert aria-hidden="true">
 <h1>For <em>my good girl</em></h1>
-<div class="stage"><canvas id="garden" role="img" tabindex="0" aria-label="Five three-dimensional pink tulips made entirely from thousands of translations of I love you. Drag to rotate, scroll or pinch to zoom. Arrow keys rotate and plus or minus zoom."></canvas><div class="readout" dir="auto"><span id="phrase">I love you</span><small id="language">English</small></div></div>
-<div class="controls"><button id="replay">Bloom again</button></div>
-<p class="hint">Drag to rotate · Scroll or pinch to zoom</p>
+<div class="stage"><button id="reset-view" hidden aria-label="Reset bouquet view">Reset view</button><canvas id="garden" role="img" tabindex="0" aria-label="Five three-dimensional pink tulips made entirely from thousands of translations of I love you. Drag to rotate, scroll or pinch to zoom. Arrow keys rotate and plus or minus zoom."></canvas><div class="readout" dir="auto"><span id="phrase">I love you</span><small id="language">English</small></div></div>
+<div class="controls"><button id="replay">Bloom again</button><button class="quiet" id="music" aria-pressed="false">♪ Sound off</button><button id="letter-open" hidden>Open my letter ♡</button></div>
+<p class="hint" id="view-hint">Drag to rotate · Scroll or pinch to zoom</p>
 </main>
+<dialog id="letter" aria-labelledby="letter-title">
+ <div class="letter-paper">
+  <h2 id="letter-title">My dear Ouisale,</h2>
+  <p>I wanted to give you flowers that would never wilt.</p>
+  <p>So I made them out of the words I never get tired of saying.</p>
+  <p><strong>In every language, it still means the same thing: I love you.</strong></p>
+  <p class="signature">كنبغيك ♡<br>— Simou</p>
+  <button id="letter-close">Back to my flowers</button>
+ </div>
+</dialog>
 <script>
 'use strict';
 const words=[
@@ -228,30 +262,63 @@ function initFallback(){const newCanvas=canvas.cloneNode(true);canvas.replaceWit
 }
 try{if(gl)initGL();else initFallback()}catch(e){console.error(e);initFallback()}
 let pointers=new Map(),lastPinch=0;
-function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);canvas.width=Math.max(1,Math.round(r.width*d));canvas.height=Math.max(1,Math.round(r.height*d))}
+const resetView=document.getElementById('reset-view'),letterOpen=document.getElementById('letter-open');
+function markInteraction(){dragged=true;resetView.hidden=false}
+function resetCamera(){yaw=.13;pitch=.16;zoom=1;dragged=false;lastPinch=0;resetView.hidden=true}
+resetView.addEventListener('click',resetCamera);
+if(matchMedia('(pointer:coarse)').matches)document.getElementById('view-hint').textContent='Drag to rotate · Pinch to zoom';
+
+function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,matchMedia('(pointer:coarse)').matches?1.5:2);canvas.width=Math.max(1,Math.round(r.width*d));canvas.height=Math.max(1,Math.round(r.height*d))}
 resize();window.addEventListener('resize',resize);
-canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.x,e.y]);dragged=true;lastPinch=0});
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.x,e.y]);markInteraction();lastPinch=0});
 canvas.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;const [x,y]=pointers.get(e.pointerId);pointers.set(e.pointerId,[e.x,e.y]);if(pointers.size===1){yaw+=(e.x-x)*.008;pitch=clamp(pitch+(e.y-y)*.007,-.72,.95)}else if(pointers.size===2){const [a,b]=[...pointers.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(lastPinch>0)zoom=clamp(zoom*d/lastPinch,.65,4.8);lastPinch=d}});
 function end(e){pointers.delete(e.pointerId);lastPinch=0}
 canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
-canvas.addEventListener('wheel',e=>{e.preventDefault();dragged=true;zoom=clamp(zoom*Math.exp(-e.deltaY*.0013),.65,4.8)},{passive:false});
-canvas.addEventListener('keydown',e=>{let used=true;dragged=true;if(e.key==='ArrowLeft')yaw-=.12;else if(e.key==='ArrowRight')yaw+=.12;else if(e.key==='ArrowUp')pitch=clamp(pitch-.1,-.72,.95);else if(e.key==='ArrowDown')pitch=clamp(pitch+.1,-.72,.95);else if(e.key==='+'||e.key==='=')zoom=clamp(zoom*1.15,.65,4.8);else if(e.key==='-')zoom=clamp(zoom/1.15,.65,4.8);else used=false;if(used)e.preventDefault()});
-document.getElementById('replay').addEventListener('click',()=>{begin=performance.now();yaw=.13;pitch=.16;zoom=1;dragged=false;lastWord=-1});
-let lastWord=-1,lastFrame=0,revealed=false;
+canvas.addEventListener('wheel',e=>{e.preventDefault();markInteraction();zoom=clamp(zoom*Math.exp(-e.deltaY*.0013),.65,4.8)},{passive:false});
+canvas.addEventListener('keydown',e=>{let used=true;if(e.key==='ArrowLeft')yaw-=.12;else if(e.key==='ArrowRight')yaw+=.12;else if(e.key==='ArrowUp')pitch=clamp(pitch-.1,-.72,.95);else if(e.key==='ArrowDown')pitch=clamp(pitch+.1,-.72,.95);else if(e.key==='+'||e.key==='=')zoom=clamp(zoom*1.15,.65,4.8);else if(e.key==='-')zoom=clamp(zoom/1.15,.65,4.8);else used=false;if(used){markInteraction();e.preventDefault()}});
+document.getElementById('replay').addEventListener('click',()=>{begin=performance.now();resetCamera();lastWord=-1;letterOpen.hidden=true});
+let lastWord=-1,lastFrame=0,revealed=false,answering=false;
 const invitation=document.getElementById('invitation'),main=document.querySelector('main'),ask=document.getElementById('ask'),choices=document.getElementById('choices');
 const heartField=document.querySelector('.heart-field');
 for(let i=0;i<19;i++){let h=document.createElement('span');h.className='floating-heart';h.textContent=i%3===0?'♡':'♥';h.style.left=((i*37.77+5)%96)+'%';h.style.top=((i*23.72+4)%94)+'%';h.style.fontSize=(13+(i%5)*8)+'px';h.style.animationDelay=(-i*.65)+'s';heartField.appendChild(h)}
 function reveal(celebrate){
  if(revealed)return;revealed=true;begin=performance.now();lastWord=-1;yaw=.13;pitch=.16;zoom=1;dragged=false;
  if(celebrate&&!reduce){for(let i=0;i<24;i++){let h=document.createElement('span'),a=i/24*TAU,d=90+Math.random()*200;h.textContent=i%2?'♥':'♡';h.className='burst-heart';h.style.setProperty('--x',Math.cos(a)*d+'px');h.style.setProperty('--y',Math.sin(a)*d-50+'px');h.style.setProperty('--r',(i*29%135-60)+'deg');h.style.setProperty('--s',(.6+Math.random()*.8));document.body.appendChild(h);h.addEventListener('animationend',()=>h.remove(),{once:true})}}
- invitation.classList.add('leaving');invitation.inert=true;invitation.setAttribute('aria-hidden','true');document.body.classList.remove('sealed');main.inert=false;main.removeAttribute('aria-hidden');resize();canvas.focus({preventScroll:true});
+ invitation.classList.add('leaving');invitation.inert=true;invitation.setAttribute('aria-hidden','true');document.body.classList.remove('sealed');document.body.classList.add('opened');main.inert=false;main.removeAttribute('aria-hidden');resize();canvas.focus({preventScroll:true});
 }
-document.getElementById('yes').addEventListener('click',()=>reveal(true));
+document.getElementById('yes').addEventListener('click',()=>{if(answering)return;answering=true;ask.innerHTML='You just made me smile, <em>Ouisale.</em>';ask.classList.add('answered');choices.replaceChildren();setTimeout(()=>reveal(true),reduce?0:900)});
+
 document.getElementById('no').addEventListener('click',()=>{ask.innerHTML='That’s okay, <em>Ouisale.</em><br>These flowers are still for you.';choices.replaceChildren();let b=document.createElement('button');b.textContent='See the flowers';b.addEventListener('click',()=>reveal(false));choices.appendChild(b);b.focus()});
 
-function animate(now){if(!revealed){requestAnimationFrame(animate);return;}let t=reduce?16:(now-begin)/1000;
- if(now-lastFrame>25){lastFrame=now;let orbit=dragged||reduce?0:Math.sin(Math.max(0,t-2)*.18)*.23;let tilt=dragged||reduce?0:.14*smooth(9,15,t);let tour=dragged||reduce?0:smooth(11.3,14.5,t)*(1-smooth(16.3,20.5,t));render(t,yaw+orbit,pitch+tilt,zoom*(1+tour*1.30),tour*.68);
- let i=Math.floor(t/2.8)%words.length;if(reduce)i=0;if(i!==lastWord){lastWord=i;document.getElementById('phrase').textContent=words[i][1];document.getElementById('language').textContent=words[i][0]}}
+const letter=document.getElementById('letter');
+letterOpen.addEventListener('click',()=>{if(typeof letter.showModal==='function'){if(!letter.open)letter.showModal()}else letter.setAttribute('open','');document.getElementById('letter-close').focus()});
+document.getElementById('letter-close').addEventListener('click',()=>{if(typeof letter.close==='function')letter.close();else letter.removeAttribute('open');letterOpen.focus()});
+// An original gentle instrumental pattern, synthesized locally and only
+// activated by the recipient through the sound button.
+let audio,master,musicTimer=null,musicOn=false,noteStep=0,soundRevision=0;
+const musicButton=document.getElementById('music');
+const chords=[[60,64,67,71],[57,60,64,67],[53,57,60,64],[55,59,62,69]];
+function playNote(midi,when,volume,duration,type='sine'){
+ const osc=audio.createOscillator(),g=audio.createGain();osc.type=type;osc.frequency.value=440*2**((midi-69)/12);
+ g.gain.setValueAtTime(0,when);g.gain.linearRampToValueAtTime(volume,when+.055);g.gain.exponentialRampToValueAtTime(.0002,when+duration);osc.connect(g);g.connect(master);osc.start(when);osc.stop(when+duration+.05);osc.onended=()=>{osc.disconnect();g.disconnect()}
+}
+function musicTick(){if(!musicOn||!audio||audio.state!=='running')return;let n=noteStep++,chord=chords[Math.floor(n/8)%chords.length],pattern=[0,2,1,3,2,1,3,2],when=audio.currentTime+.025;
+ playNote(chord[pattern[n%8]]+12,when,.055,1.35,'sine');if(n%4===0)playNote(chord[0]-12,when,.065,2.35,'sine');if(n%8===4)playNote(chord[2],when,.025,1.6,'triangle')}
+function displayMusic(){musicButton.textContent=musicOn?'♫ Sound on':'♪ Sound off';musicButton.setAttribute('aria-pressed',String(musicOn))}
+async function toggleMusic(){
+ const revision=++soundRevision;
+ if(musicOn){musicOn=false;displayMusic();clearInterval(musicTimer);musicTimer=null;if(master&&audio){master.gain.cancelScheduledValues(audio.currentTime);master.gain.setTargetAtTime(.0001,audio.currentTime,.09)}return}
+ const AC=window.AudioContext||window.webkitAudioContext;if(!AC){musicButton.textContent='Sound unavailable';musicButton.disabled=true;return}
+ try{if(!audio){audio=new AC();master=audio.createGain();master.gain.value=.0001;master.connect(audio.destination)}await audio.resume();if(revision!==soundRevision)return;musicOn=true;displayMusic();master.gain.cancelScheduledValues(audio.currentTime);master.gain.setTargetAtTime(.48,audio.currentTime,.15);musicTick();musicTimer=setInterval(musicTick,470)}catch(err){musicOn=false;displayMusic();console.warn('Audio unavailable',err)}
+}
+musicButton.addEventListener('click',toggleMusic);
+document.addEventListener('visibilitychange',()=>{if(musicOn&&audio){if(document.hidden)audio.suspend();else audio.resume().catch(()=>{})}});
+const wordOrder=[0,8,2,1,3,4,...Array.from({length:words.length},(_,i)=>i).filter(i=>![0,8,2,1,3,4].includes(i))];
+function animate(now){if(!revealed){requestAnimationFrame(animate);return;}let t=reduce?16:(now-begin)/1000;if(letterOpen.hidden&&t>=11)letterOpen.hidden=false;
+ if(document.hidden){requestAnimationFrame(animate);return;}
+
+ if(now-lastFrame>(letter.open?100:matchMedia('(pointer:coarse)').matches?33:25)){lastFrame=now;let orbit=dragged||reduce?0:Math.sin(Math.max(0,t-2)*.18)*.23;let tilt=dragged||reduce?0:.14*smooth(9,15,t);let tour=dragged||reduce?0:smooth(11.3,14.5,t)*(1-smooth(16.3,20.5,t));render(t,yaw+orbit,pitch+tilt,zoom*(1+tour*1.30),tour*.68);
+ let i=wordOrder[Math.floor(t/2.8)%words.length];if(reduce)i=0;if(i!==lastWord){lastWord=i;document.getElementById('phrase').textContent=words[i][1];document.getElementById('language').textContent=words[i][0]}}
  requestAnimationFrame(animate)}
 requestAnimationFrame(animate);
 </script></body></html>
